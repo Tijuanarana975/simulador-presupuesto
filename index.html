@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Simulador de presupuesto con ingresos, gastos e historial local.">
+<title>Mi presupuesto | Fabián Acosta</title>
+<style>
+/* TEMA 1 · :root define variables CSS reutilizadas mediante var(). */
+:root {
+  --fondo: #f2f5f8; --papel: #fff; --texto: #193044; --muted: #526779;
+  --marca: #225bca; --borde: #d3dee8; --ingreso: #12633e; --gasto: #a62b36;
+  --radio: 16px;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--fondo); color: var(--texto); font: 16px/1.5 "Segoe UI", Arial, sans-serif; }
+main { max-width: 1100px; margin: 36px auto; padding: 0 24px; }
+h1 { font-size: clamp(32px, 5vw, 48px); letter-spacing: -.045em; line-height: 1.1; margin: 8px 0 12px; }
+h2 { margin: 0 0 18px; font-size: 21px; }
+p { margin: 8px 0; }
+.subtitulo, .nota, footer { color: var(--muted); }
+.nota, footer { font-size: 14px; }
+/* TEMA 2 · Flexbox organiza contenido en una dimensión y permite envolver. */
+.cabecera, .filtros, .acciones { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.autor { color: var(--marca); font-weight: 650; }
+/* TEMA 3 · CSS Grid organiza tarjetas y formulario/historial en columnas. */
+.resumen { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin: 28px 0 20px; }
+.distribucion { display: grid; grid-template-columns: minmax(260px, .8fr) minmax(0, 1.6fr); gap: 20px; align-items: start; }
+.tarjeta, section, details { background: var(--papel); border: 1px solid var(--borde); border-radius: var(--radio); padding: 22px; }
+.tarjeta p { color: var(--muted); font-size: 14px; margin: 0 0 8px; }
+.tarjeta strong { font-size: clamp(23px, 3vw, 32px); overflow-wrap: anywhere; }
+.positivo { color: var(--ingreso); }
+.negativo { color: var(--gasto); }
+label { display: block; font-weight: 600; margin: 14px 0 5px; }
+input, select, button { font: inherit; border: 1px solid #94a9bc; border-radius: 8px; padding: 10px 12px; }
+input, select { width: 100%; background: white; color: var(--texto); }
+button { cursor: pointer; color: var(--texto); background: #f4f7fb; }
+button[type="submit"] { width: 100%; background: var(--marca); color: white; border-color: var(--marca); margin-top: 18px; font-weight: 650; }
+button:disabled { opacity: .55; cursor: not-allowed; }
+:focus-visible { outline: 3px solid #b76c00; outline-offset: 3px; }
+[aria-invalid="true"] { border: 2px solid var(--gasto); }
+#error { color: var(--gasto); min-height: 24px; }
+#estado { min-height: 24px; color: var(--ingreso); margin: 12px 0; }
+#almacenamiento { color: var(--gasto); }
+.filtros { justify-content: flex-start; margin-bottom: 15px; }
+.filtros label { margin: 0; font-size: 14px; }
+.filtros select { width: auto; }
+.tabla { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 14px; }
+th, td { padding: 12px 8px; border-bottom: 1px solid var(--borde); text-align: left; overflow-wrap: anywhere; }
+th { color: var(--muted); }
+td button { padding: 5px 8px; font-size: 13px; }
+details { margin-top: 24px; }
+summary { cursor: pointer; font-weight: 700; }
+details table { margin-top: 12px; }
+code { color: #244787; font-size: .94em; }
+footer { padding: 24px 0; }
+@media(max-width: 760px) { .distribucion { grid-template-columns: 1fr; } main { padding: 0 16px; margin-top: 24px; } }
+@media(max-width: 460px) { .resumen { grid-template-columns: 1fr; } .tarjeta { padding: 16px; } }
+</style>
+</head>
+<body>
+<main>
+<header class="cabecera"><div><p class="autor">Fabián Acosta Mendoza · Frontend</p><h1>Mi presupuesto</h1><p class="subtitulo">Registra tus ingresos y gastos para conocer tu saldo.</p></div><a href="#temas">Ver los temas del código</a></header>
+<div class="resumen" aria-label="Resumen del presupuesto">
+  <div class="tarjeta"><p>Ingresos</p><strong id="ingresos" class="positivo">$0.00</strong></div>
+  <div class="tarjeta"><p>Gastos</p><strong id="gastos" class="negativo">$0.00</strong></div>
+  <div class="tarjeta"><p>Saldo disponible</p><strong id="saldo">$0.00</strong></div>
+</div>
+<p id="almacenamiento" role="alert"></p>
+<div class="distribucion">
+<section aria-labelledby="registro"><h2 id="registro">Nuevo movimiento</h2>
+<form id="formulario" novalidate>
+<label for="tipo">Tipo de movimiento</label><select id="tipo"><option value="ingreso">Ingreso</option><option value="gasto">Gasto</option></select>
+<label for="concepto">Concepto</label><input id="concepto" maxlength="80" placeholder="Ej. Sueldo o supermercado" aria-describedby="error" required>
+<label for="monto">Monto en MXN</label><input id="monto" type="text" inputmode="decimal" placeholder="Ej. 1250.50" aria-describedby="error ayuda" required>
+<p id="ayuda" class="nota">Mayor que cero, hasta dos decimales. Usa punto o coma decimal, sin separadores de miles.</p>
+<label for="fecha">Fecha</label><input id="fecha" type="date" aria-describedby="error" required>
+<p id="error" role="alert"></p><button type="submit">Guardar movimiento</button>
+</form></section>
+<section aria-labelledby="titulo-historial"><h2 id="titulo-historial">Historial</h2>
+<div class="filtros"><label for="filtro">Mostrar</label><select id="filtro"><option value="todos">Todos</option><option value="ingreso">Ingresos</option><option value="gasto">Gastos</option></select><span id="contador" class="nota"></span></div>
+<div class="tabla"><table><thead><tr><th scope="col">Fecha</th><th scope="col">Concepto</th><th scope="col">Tipo</th><th scope="col">Monto</th><th scope="col">Acción</th></tr></thead><tbody id="historial"></tbody></table></div>
+<p id="vacio" class="nota">Todavía no hay movimientos.</p>
+<p id="estado" role="status" aria-live="polite"></p>
+<p class="nota">El resumen incluye todos los movimientos, aunque filtres la tabla. El historial se guarda en este navegador para esta dirección web.</p>
+</section></div>
+<!-- Guía de estudio integrada. Los mismos rótulos aparecen en CSS y JavaScript. -->
+<details id="temas"><summary>Guía de los temas aplicados</summary>
+<table><thead><tr><th>Tema</th><th>Dónde está</th><th>Qué hace</th></tr></thead><tbody>
+<tr><td>Variables CSS</td><td><code>:root</code> y <code>var(--marca)</code></td><td>Centralizan colores y radios para reutilizarlos en el diseño.</td></tr>
+<tr><td>Flexbox</td><td><code>.cabecera, .filtros, .acciones</code></td><td>Alinea elementos en una fila y permite que pasen a otra con flex-wrap.</td></tr>
+<tr><td>CSS Grid</td><td><code>.resumen</code> y <code>.distribucion</code></td><td>Distribuye tarjetas, formulario e historial en columnas adaptables.</td></tr>
+<tr><td><code>.map()</code></td><td><code>renderizar()</code></td><td>Transforma cada movimiento visible en una fila de la tabla.</td></tr>
+<tr><td><code>.filter()</code></td><td><code>renderizar()</code> y eliminación</td><td>Selecciona movimientos por tipo o conserva los que no se eliminaron.</td></tr>
+<tr><td><code>.reduce()</code></td><td><code>calcularTotales()</code></td><td>Acumula ingresos y gastos en centavos para calcular el saldo.</td></tr>
+<tr><td>Validación sin alert</td><td><code>crearMovimiento()</code> y el evento submit</td><td>Rechaza datos inválidos y muestra el error dentro del formulario con role="alert".</td></tr>
+<tr><td>localStorage y JSON</td><td><code>cargar()</code> y <code>persistir()</code></td><td>JSON.stringify convierte el arreglo en texto para guardarlo. JSON.parse lo reconstruye al abrir la página.</td></tr>
+</tbody></table>
+<p class="nota">Para ubicar cada tema en VS Code, usa Ctrl + F y busca TEMA 1 hasta TEMA 8.</p>
+<p class="nota">Fuentes de consulta · <a href="https://developer.mozilla.org/es/docs/Web/CSS/:root">:root</a> · <a href="https://developer.mozilla.org/es/docs/Web/CSS/CSS_flexible_box_layout">Flexbox</a> · <a href="https://developer.mozilla.org/es/docs/Web/CSS/CSS_grid_layout">Grid</a> · <a href="https://developer.mozilla.org/es/docs/Web/JavaScript/Reference/Global_Objects/Array">Array</a> · <a href="https://developer.mozilla.org/es/docs/Web/API/Window/localStorage">localStorage</a></p>
+</details>
+<footer>Simulador de presupuesto · Práctica de HTML, CSS y JavaScript · MXN</footer>
+</main>
+<script>
+"use strict";
+const CLAVE = "fabian.presupuesto.v1";
+const LIMITE = 100000000000; // Centavos. Máximo por movimiento: mil millones de MXN.
+const form = document.querySelector("#formulario");
+const tipo = document.querySelector("#tipo");
+const concepto = document.querySelector("#concepto");
+const monto = document.querySelector("#monto");
+const fecha = document.querySelector("#fecha");
+const filtro = document.querySelector("#filtro");
+const historial = document.querySelector("#historial");
+const errorFormulario = document.querySelector("#error");
+const estado = document.querySelector("#estado");
+const aviso = document.querySelector("#almacenamiento");
+const moneda = new Intl.NumberFormat("es-MX", { style: "currency", currency: "MXN" });
+let movimientos = [];
+let copiaGuardada = null;
+let almacenamientoDisponible = true;
+
+// TEMA 7 · Validación. Los errores se presentan dentro del documento.
+function fechaValida(valor) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(valor) || valor < "1900-01-01" || valor > "2100-12-31") return false;
+  const prueba = new Date(valor + "T12:00:00Z");
+  return Number.isFinite(prueba.getTime()) && prueba.toISOString().slice(0, 10) === valor;
+}
+function crearMovimiento() {
+  if (!concepto.value.trim() || concepto.value.trim().length > 80) {
+    concepto.setAttribute("aria-invalid", "true"); concepto.focus();
+    throw new Error("Escribe un concepto de entre 1 y 80 caracteres.");
+  }
+  const texto = monto.value.trim();
+  if (!/^\d+(?:[.,]\d{1,2})?$/.test(texto)) {
+    monto.setAttribute("aria-invalid", "true"); monto.focus();
+    throw new Error("Escribe un monto válido, con máximo dos decimales.");
+  }
+  const partes = texto.replace(",", ".").split(".");
+  const centavos = Number(partes[0]) * 100 + Number((partes[1] || "").padEnd(2, "0"));
+  if (!Number.isSafeInteger(centavos) || centavos <= 0 || centavos > LIMITE) {
+    monto.setAttribute("aria-invalid", "true"); monto.focus();
+    throw new Error("El monto debe ser mayor que cero y no superar 1,000,000,000 MXN.");
+  }
+  if (!fechaValida(fecha.value)) {
+    fecha.setAttribute("aria-invalid", "true"); fecha.focus();
+    throw new Error("Elige una fecha válida entre 1900 y 2100.");
+  }
+  if (!["ingreso", "gasto"].includes(tipo.value)) throw new Error("Selecciona un tipo válido.");
+  return { id: crypto.randomUUID(), tipo: tipo.value, concepto: concepto.value.trim(), centavos, fecha: fecha.value };
+}
+function validarHistorial(datos) {
+  if (!Array.isArray(datos)) throw new Error("El historial guardado no es una lista.");
+  const ids = new Set();
+  for (const item of datos) {
+    if (!item || typeof item.id !== "string" || !item.id || ids.has(item.id) ||
+        !["ingreso", "gasto"].includes(item.tipo) ||
+        typeof item.concepto !== "string" || !item.concepto.trim() || item.concepto.length > 80 ||
+        !Number.isSafeInteger(item.centavos) || item.centavos <= 0 || item.centavos > LIMITE ||
+        !fechaValida(item.fecha)) throw new Error("El historial contiene datos inválidos.");
+    ids.add(item.id);
+  }
+  calcularTotales(datos); // También comprueba que las sumas sean seguras.
+  return datos;
+}
+// TEMA 6 · reduce recorre el arreglo y acumula los totales en centavos enteros.
+function calcularTotales(datos) {
+  return datos.reduce((totales, item) => {
+    totales[item.tipo] += item.centavos;
+    if (!Number.isSafeInteger(totales[item.tipo])) throw new Error("El total excede el límite permitido.");
+    return totales;
+  }, { ingreso: 0, gasto: 0 });
+}
+// TEMA 8 · localStorage guarda texto. JSON.parse reconstruye el arreglo.
+function cargar() {
+  try {
+    copiaGuardada = localStorage.getItem(CLAVE);
+    movimientos = validarHistorial(copiaGuardada === null ? [] : JSON.parse(copiaGuardada));
+  } catch {
+    almacenamientoDisponible = false;
+    aviso.textContent = "No se pudo leer el historial. Revisa los permisos o los datos de localStorage. El contenido guardado se conserva y el registro queda bloqueado.";
+    form.querySelector('button[type="submit"]').disabled = true;
+  }
+}
+// TEMA 8 · JSON.stringify serializa los datos antes de escribirlos.
+// Primero se guarda y después se cambia la pantalla para mantener coherencia.
+function persistir(nuevos) {
+  if (!almacenamientoDisponible) throw new Error("El almacenamiento no está disponible.");
+  if (localStorage.getItem(CLAVE) !== copiaGuardada) {
+    throw new Error("El historial cambió en otra pestaña. Recarga esta página antes de continuar.");
+  }
+  validarHistorial(nuevos);
+  const texto = JSON.stringify(nuevos);
+  localStorage.setItem(CLAVE, texto);
+  copiaGuardada = texto;
+  movimientos = nuevos;
+}
+function renderizar() {
+  const totales = calcularTotales(movimientos);
+  document.querySelector("#ingresos").textContent = moneda.format(totales.ingreso / 100);
+  document.querySelector("#gastos").textContent = moneda.format(totales.gasto / 100);
+  const saldo = document.querySelector("#saldo");
+  saldo.textContent = moneda.format((totales.ingreso - totales.gasto) / 100);
+  saldo.className = totales.ingreso < totales.gasto ? "negativo" : "positivo";
+  // TEMA 5 · filter obtiene solo los registros del tipo seleccionado.
+  const visibles = movimientos.filter(item => filtro.value === "todos" || item.tipo === filtro.value);
+  // TEMA 4 · map transforma cada objeto en un elemento tr.
+  const filas = visibles.map(item => {
+    const fila = document.createElement("tr");
+    const valores = [item.fecha.split("-").reverse().join("/"), item.concepto,
+      item.tipo === "ingreso" ? "Ingreso" : "Gasto", moneda.format(item.centavos / 100)];
+    for (const valor of valores) {
+      const celda = document.createElement("td");
+      celda.textContent = valor; // Representa el concepto como texto.
+      fila.append(celda);
+    }
+    const accion = document.createElement("td");
+    const boton = document.createElement("button");
+    boton.type = "button"; boton.textContent = "Eliminar"; boton.dataset.id = item.id;
+    boton.setAttribute("aria-label", "Eliminar " + item.concepto);
+    boton.disabled = !almacenamientoDisponible;
+    accion.append(boton); fila.append(accion);
+    return fila;
+  });
+  historial.replaceChildren(...filas);
+  document.querySelector("#contador").textContent = visibles.length + " de " + movimientos.length + " movimientos";
+  document.querySelector("#vacio").hidden = visibles.length > 0;
+  document.querySelector("#vacio").textContent = movimientos.length ? "No hay movimientos de este tipo." : "Todavía no hay movimientos.";
+}
+form.addEventListener("submit", evento => {
+  evento.preventDefault();
+  errorFormulario.textContent = ""; estado.textContent = "";
+  for (const campo of [concepto, monto, fecha]) campo.removeAttribute("aria-invalid");
+  try {
+    const nuevo = crearMovimiento();
+    persistir([...movimientos, nuevo]);
+    renderizar();
+    concepto.value = ""; monto.value = ""; concepto.focus();
+    estado.textContent = "Movimiento guardado en el historial.";
+  } catch (error) {
+    errorFormulario.textContent = error.message || "No se pudo guardar. Revisa el almacenamiento del navegador.";
+  }
+});
+filtro.addEventListener("change", renderizar);
+historial.addEventListener("click", evento => {
+  const boton = evento.target.closest("button[data-id]");
+  if (!boton) return;
+  try {
+    // TEMA 5 · filter crea un arreglo excluyendo el registro seleccionado.
+    persistir(movimientos.filter(item => item.id !== boton.dataset.id));
+    renderizar(); estado.textContent = "Movimiento eliminado."; errorFormulario.textContent = "";
+  } catch (error) { estado.textContent = ""; errorFormulario.textContent = error.message; }
+});
+// Se usa la fecha local del dispositivo para no desplazar el día por zona horaria.
+const hoy = new Date();
+fecha.value = hoy.getFullYear() + "-" + String(hoy.getMonth() + 1).padStart(2, "0") + "-" + String(hoy.getDate()).padStart(2, "0");
+cargar();
+renderizar();
+</script>
+</body>
+</html>
